@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { authResponseSchema } from '@data-agent/shared'
+import { fetchCurrentUser } from '../views/agent/common/api'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -26,9 +26,8 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   if (to.name === 'Login') return true
   try {
-    const response = await fetch('/api/auth/me')
-    const payload: unknown = await response.json()
-    if (response.ok && authResponseSchema.safeParse(payload).success) return true
+    await fetchCurrentUser(true)
+    return true
   } catch {
     // 登录页会展示后续认证错误。
   }

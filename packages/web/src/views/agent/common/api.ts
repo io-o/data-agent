@@ -19,6 +19,8 @@ import {
   type WorkbookFileResponse,
 } from '@data-agent/shared'
 
+let currentUser: AuthUser | undefined
+
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json()
@@ -91,21 +93,30 @@ export async function authenticate(
   }
   const parsed = authResponseSchema.safeParse(payload)
   if (!parsed.success) throw new Error('认证响应格式不合法')
-  return parsed.data.user
+  currentUser = parsed.data.user
+  return currentUser
 }
 
-export async function fetchCurrentUser(): Promise<AuthUser> {
-  const response = await fetch('/api/auth/me')
-  const payload = await readJson(response)
-  if (!response.ok) throw new Error(readErrorMessage(payload) ?? '请先登录')
-  const parsed = authResponseSchema.safeParse(payload)
-  if (!parsed.success) throw new Error('用户响应格式不合法')
-  return parsed.data.user
+export async function fetchCurrentUser(refresh = false): Promise<AuthUser> {
+  if (!refresh && currentUser) return currentUser
+  try {
+    const response = await fetch('/api/auth/me')
+    const payload = await readJson(response)
+    if (!response.ok) throw new Error(readErrorMessage(payload) ?? '请先登录')
+    const parsed = authResponseSchema.safeParse(payload)
+    if (!parsed.success) throw new Error('用户响应格式不合法')
+    currentUser = parsed.data.user
+    return currentUser
+  } catch (error) {
+    currentUser = undefined
+    throw error
+  }
 }
 
 export async function logout(): Promise<void> {
   const response = await fetch('/api/auth/logout', { method: 'POST' })
   if (!response.ok) throw new Error('退出登录失败')
+  currentUser = undefined
 }
 
 export async function fetchConversations(): Promise<ConversationSummary[]> {
