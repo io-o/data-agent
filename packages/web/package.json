@@ -10,16 +10,18 @@
     "check-types": "vue-tsc -p tsconfig.app.json --noEmit"
   },
   "dependencies": {
+    "@ag-ui/client": "0.0.57",
+    "@ag-ui/core": "0.0.57",
     "@data-agent/shared": "workspace:*",
     "@element-plus/icons-vue": "^2.3.2",
     "@tdesign-vue-next/chat": "^0.6.0",
     "echarts": "^5.6.0",
     "element-plus": "^2.13.7",
-    "vue": "^3.5.33",
-    "vue-router": "^5.0.6",
     "prosemirror-model": "^1.25.11",
     "prosemirror-state": "^1.4.4",
-    "prosemirror-view": "^1.42.1"
+    "prosemirror-view": "^1.42.1",
+    "vue": "^3.5.33",
+    "vue-router": "^5.0.6"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -112,6 +112,8 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, useTemplateRef } from "vue";
+import { HttpAgent } from "@ag-ui/client";
+import type { Message } from "@ag-ui/core";
 import {
   Attachments as TdAttachments,
   Chatbot as TdChatbot,
@@ -157,7 +159,11 @@ type StreamRequestMessage = {
   content: string;
 };
 
-type ChatService = "web-research" | "agent-stream" | "agent-batch";
+type ChatService =
+  | "ag-ui"
+  | "web-research"
+  | "agent-stream"
+  | "agent-batch";
 
 type UploadedAttachment = {
   name: string;
@@ -216,6 +222,58 @@ const initialMessages: ChatMessagesData[] = (props.conversation?.messages ?? [])
     };
   },
 );
+
+function getAgUiMessageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((item) =>
+      isRecord(item) && typeof item.text === "string" ? item.text : ""
+    )
+    .join("");
+}
+
+function toChatMessage(message: Message): ChatMessagesData[] {
+  const content = getAgUiMessageText(message.content);
+  if (!content) return [];
+  if (message.role === "user") {
+    return [{
+      id: message.id,
+      role: "user",
+      content: [{ type: "text", data: content }],
+      status: "complete",
+    }];
+  }
+  if (message.role === "assistant") {
+    return [{
+      id: message.id,
+      role: "assistant",
+      content: [{ type: "markdown", data: content }],
+      status: "complete",
+    }];
+  }
+  if (message.role === "system" || message.role === "developer") {
+    return [{
+      id: message.id,
+      role: "system",
+      content: [{ type: "text", data: content }],
+      status: "complete",
+    }];
+  }
+  return [];
+}
+
+const agUiAgent = props.service === "ag-ui" && props.conversationId
+  ? new HttpAgent({
+      url: "/api/ag-ui",
+      threadId: props.conversationId,
+      initialMessages: (props.conversation?.messages ?? []).map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+      })),
+    })
+  : undefined;
 const messages = shallowRef<ChatMessagesData[]>([]);
 const activeFile = shallowRef<WorkbookFileResponse | undefined>(
   props.conversation?.file ?? undefined,
@@ -278,6 +336,30 @@ const handleMessageChange = (event: CustomEvent<ChatMessagesData[]>) => {
 };
 
 const handleCustomSenderSend = (prompt: string, skills: string[]) => {
+  if (props.service === "ag-ui") {
+    if (!agUiAgent) {
+      chatError.value = "请先选择对话";
+      return;
+    }
+    chatError.value = "";
+    isSending.value = true;
+    agUiAgent.addMessage({
+      id: crypto.randomUUID(),
+      role: "user",
+      content: prompt,
+    });
+    void agUiAgent
+      .runAgent({ forwardedProps: { skills } })
+      .then(() => emit("conversation-updated"))
+      .catch((error: unknown) => {
+        chatError.value = toErrorMessage(error, "发送消息失败");
+      })
+      .finally(() => {
+        isSending.value = false;
+      });
+    return;
+  }
+
   const chatbot = chatRef.value;
   if (!chatbot) return;
 
@@ -480,7 +562,7 @@ function toStreamMessageContent(chunk: SSEChunkData): AIMessageContent {
   return { type: "text", data: "" };
 }
 
-const chatServiceConfig: ChatServiceConfig = {
+const chatServiceConfig: ChatServiceConfig = props.service === "ag-ui" ? {} : {
   endpoint: {
     "web-research": "/api/chat/stream/v2",
     "agent-stream": "/api/chat/stream",
@@ -584,7 +666,17 @@ const handleAttachmentRemove = () => {
   uploadError.value = "";
 };
 
-onBeforeUnmount(clearIndexStatusPolling);
+const agUiSubscription = agUiAgent?.subscribe({
+  onMessagesChanged: ({ messages: agentMessages }) => {
+    chatRef.value?.setMessages(agentMessages.flatMap(toChatMessage), "replace");
+  },
+});
+
+onBeforeUnmount(() => {
+  clearIndexStatusPolling();
+  agUiSubscription?.unsubscribe();
+  agUiAgent?.abortRun();
+});
 
 function getSelectedFile(value: unknown): File | undefined {
   if (value instanceof File) return value;

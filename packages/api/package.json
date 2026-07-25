@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ag-ui/core": "0.0.57",
+    "@ag-ui/encoder": "0.0.57",
     "@data-agent/shared": "workspace:*",
     "@hono/node-server": "^2.0.0",
     "@hono/zod-validator": "^0.7.6",

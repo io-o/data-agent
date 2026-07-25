@@ -55,13 +55,15 @@
             :aria-labelledby="`service-tab-${service.id}`"
           >
             <ChatPanel
-              :key="service.id === 'agent-stream'
+              :key="service.id === 'agent-stream' || service.id === 'ag-ui'
                 ? `${service.id}-${activeId}`
                 : service.id"
               :service="service.id"
               :skills="skills"
               :conversation-id="activeId || undefined"
-              :conversation="service.id === 'agent-stream' ? activeConversation : undefined"
+              :conversation="service.id === 'agent-stream' || service.id === 'ag-ui'
+                ? activeConversation
+                : undefined"
               @conversation-change="handleConversationChange"
               @conversation-updated="refreshConversationList"
             />
@@ -101,6 +103,7 @@ const ChatPanel = defineAsyncComponent(() => import('./chat/index.vue'))
 const RenderPanel = defineAsyncComponent(() => import('./render/index.vue'))
 
 const chatServices = [
+  { id: 'ag-ui', label: 'AG-UI' },
   { id: 'web-research', label: '联网研究' },
   { id: 'agent-stream', label: 'Agent·流式' },
   { id: 'agent-batch', label: 'Agent·非流式' },
