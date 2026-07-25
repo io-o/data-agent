@@ -5,9 +5,9 @@
   "scripts": {
     "check-types": "pnpm -r run check-types",
     "test": "pnpm -r --if-present test",
-    "dev": "pnpm --parallel --filter @data-agent/client --filter @data-agent/web run dev",
-    "dev:client": "pnpm --filter @data-agent/client dev",
+    "dev": "pnpm --parallel --filter @data-agent/api --filter @data-agent/web run dev",
+    "dev:api": "pnpm --filter @data-agent/api dev",
     "dev:web": "pnpm --filter @data-agent/web dev",
-    "build": "pnpm --filter @data-agent/client --filter @data-agent/web run build"
+    "build": "pnpm --filter @data-agent/api --filter @data-agent/web run build"
   }
 }

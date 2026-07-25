@@ -13,7 +13,7 @@ export function getSiliconflowApiKey(): string {
   const apiKey = process.env.SILICONFLOW_API_KEY?.trim()
   if (!apiKey) {
     throw new Error(
-      '服务端未配置 SILICONFLOW_API_KEY，请在 packages/client/.env.dev 中配置后重启服务',
+      '服务端未配置 SILICONFLOW_API_KEY，请在 packages/api/.env.dev 中配置后重启服务',
     )
   }
   return apiKey
@@ -23,7 +23,7 @@ export function getBochaApiKey(): string {
   const apiKey = process.env.BOCHA_API_KEY?.trim()
   if (!apiKey) {
     throw new Error(
-      '服务端未配置 BOCHA_API_KEY，请在 packages/client/.env.dev 中配置后重启服务',
+      '服务端未配置 BOCHA_API_KEY，请在 packages/api/.env.dev 中配置后重启服务',
     )
   }
   return apiKey

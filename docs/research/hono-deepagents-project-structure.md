@@ -1,8 +1,8 @@
 # Hono.js + Deep Agents 项目目录组织调研
 
 访问日期：2026-07-25  
-适用仓库：`data-agent/packages/client`  
-核验版本：Hono `4.12.15`、Deep Agents `1.11.1`（见当前 [`package.json`](../../packages/client/package.json)；Deep Agents 版本也与官方 [`deepagents@1.11.1` 包定义](https://github.com/langchain-ai/deepagentsjs/blob/60e32118b0ba24ea7ef636476a9a96add9d1a99b/libs/deepagents/package.json#L1-L8)一致）。
+适用仓库：`data-agent/packages/api`
+核验版本：Hono `4.12.15`、Deep Agents `1.11.1`（见当前 [`package.json`](../../packages/api/package.json)；Deep Agents 版本也与官方 [`deepagents@1.11.1` 包定义](https://github.com/langchain-ai/deepagentsjs/blob/60e32118b0ba24ea7ef636476a9a96add9d1a99b/libs/deepagents/package.json#L1-L8)一致）。
 
 ## 结论
 
@@ -53,25 +53,25 @@
 
 | 当前文件 | 实际职责 | 判断 |
 | --- | --- | --- |
-| [`src/index.ts`](../../packages/client/src/index.ts) | 创建 Hono、全局 middleware、挂载子路由 | 保留，属于 HTTP composition root |
-| [`src/server.ts`](../../packages/client/src/server.ts) | 使用 `@hono/node-server` 启动进程 | 保留，属于 Node runtime adapter；官方确认 Hono 在 Node.js 上通过该 adapter 运行（[Node.js guide](https://github.com/honojs/website/blob/3048a3680d48fbc7dfd7cd1dd312f409036d4518/docs/getting-started/nodejs.md#L1-L5)） |
-| [`routes/*.ts`](../../packages/client/src/routes) | HTTP 资源子应用 | 保留；与 Hono `app.route()` 组合建议一致 |
-| [`routes/chat.ts`](../../packages/client/src/routes/chat.ts) | HTTP/SSE、DTO 转换、RAG 查询、Agent 选择、错误映射 | 边界开始混合；下一次修改聊天链路时抽出 Agent 运行编排即可 |
-| [`agents/*.ts`](../../packages/client/src/agents) | Deep Agent 创建、prompt、模型、skill middleware、运行 | 方向正确 |
-| [`tools/web-search.ts`](../../packages/client/src/tools/web-search.ts) | LangChain `tool()` 包装，直接传给 Web Research Agent | 保留在 `tools/` |
-| [`tools/excel.ts`](../../packages/client/src/tools/excel.ts) | Excel 二进制解析与限制 | 移到 `services/excel-parser.ts`；它不是模型工具 |
-| [`tools/xlsx-ooxml.ts`](../../packages/client/src/tools/xlsx-ooxml.ts) | XLSX/OOXML 检查和单元格编辑底层实现 | 移到 `services/xlsx-ooxml.ts`；它是工作簿 codec，不是模型工具 |
-| [`services/bocha.ts`](../../packages/client/src/services/bocha.ts) | 外部搜索 API client、响应校验 | 保留；`tools/web-search.ts` 只负责 Agent Tool schema 与适配 |
-| [`services/file-ingest.ts`](../../packages/client/src/services/file-ingest.ts) | 文件解析、切块、embedding 的应用流程 | 保留；这是 application service |
-| [`services/workbook-*.ts`](../../packages/client/src/services) | 工作簿上下文、存储和提交 | 保留；文件数量继续增加后再建 `services/workbook/` 子目录 |
-| [`db/`](../../packages/client/src/db) | 数据访问 | 保留；出现真实查询后按资源拆，不先加 repository interface |
+| [`src/index.ts`](../../packages/api/src/index.ts) | 创建 Hono、全局 middleware、挂载子路由 | 保留，属于 HTTP composition root |
+| [`src/server.ts`](../../packages/api/src/server.ts) | 使用 `@hono/node-server` 启动进程 | 保留，属于 Node runtime adapter；官方确认 Hono 在 Node.js 上通过该 adapter 运行（[Node.js guide](https://github.com/honojs/website/blob/3048a3680d48fbc7dfd7cd1dd312f409036d4518/docs/getting-started/nodejs.md#L1-L5)） |
+| [`routes/*.ts`](../../packages/api/src/routes) | HTTP 资源子应用 | 保留；与 Hono `app.route()` 组合建议一致 |
+| [`routes/chat.ts`](../../packages/api/src/routes/chat.ts) | HTTP/SSE、DTO 转换、RAG 查询、Agent 选择、错误映射 | 边界开始混合；下一次修改聊天链路时抽出 Agent 运行编排即可 |
+| [`agents/*.ts`](../../packages/api/src/agents) | Deep Agent 创建、prompt、模型、skill middleware、运行 | 方向正确 |
+| [`tools/web-search.ts`](../../packages/api/src/tools/web-search.ts) | LangChain `tool()` 包装，直接传给 Web Research Agent | 保留在 `tools/` |
+| [`tools/excel.ts`](../../packages/api/src/tools/excel.ts) | Excel 二进制解析与限制 | 移到 `services/excel-parser.ts`；它不是模型工具 |
+| [`tools/xlsx-ooxml.ts`](../../packages/api/src/tools/xlsx-ooxml.ts) | XLSX/OOXML 检查和单元格编辑底层实现 | 移到 `services/xlsx-ooxml.ts`；它是工作簿 codec，不是模型工具 |
+| [`services/bocha.ts`](../../packages/api/src/services/bocha.ts) | 外部搜索 API client、响应校验 | 保留；`tools/web-search.ts` 只负责 Agent Tool schema 与适配 |
+| [`services/file-ingest.ts`](../../packages/api/src/services/file-ingest.ts) | 文件解析、切块、embedding 的应用流程 | 保留；这是 application service |
+| [`services/workbook-*.ts`](../../packages/api/src/services) | 工作簿上下文、存储和提交 | 保留；文件数量继续增加后再建 `services/workbook/` 子目录 |
+| [`db/`](../../packages/api/src/db) | 数据访问 | 保留；出现真实查询后按资源拆，不先加 repository interface |
 
 ## 当前阶段推荐目录
 
 这是在现有结构上做最少整理后的目标，不是一次性重构任务：
 
 ```text
-packages/client/src/
+packages/api/src/
 ├── index.ts                         # 创建 Hono、全局 middleware、挂载 routes
 ├── server.ts                        # Node.js 启动与关闭
 ├── config.ts                        # 环境变量读取和校验

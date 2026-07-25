@@ -2,7 +2,7 @@
 
 访问日期：2026-07-25
 
-适用仓库：`data-agent/packages/client`
+适用仓库：`data-agent/packages/api`
 
 核验版本：Deep Agents `1.11.1`
 
@@ -105,17 +105,17 @@ Deep Agents `task` 的官方实现把 subagent 描述为“短生命周期、隔
 
 ### Data Agent：应独立
 
-Data Agent 拥有 `edit_xlsx_cell` 写工具，工具闭包绑定真实 `fileId` 和工作簿版本，并限制每轮一次修改。它还有专属工作簿上下文和严格写入规则（[`data-agent.ts`](../../packages/client/src/agents/data-agent.ts)）。这与通用问答不是同一能力或风险边界，因此应保留独立产品入口，不应把写工具永久暴露给通用 Agent。
+Data Agent 拥有 `edit_xlsx_cell` 写工具，工具闭包绑定真实 `fileId` 和工作簿版本，并限制每轮一次修改。它还有专属工作簿上下文和严格写入规则（[`data-agent.ts`](../../packages/api/src/agents/data-agent.ts)）。这与通用问答不是同一能力或风险边界，因此应保留独立产品入口，不应把写工具永久暴露给通用 Agent。
 
 不过，按 Deep Agents `1.11.1` 的上述默认行为，该自定义写 tool 也会传给默认 general-purpose subagent。当前闭包中的 `fileId`、版本校验和单轮 mutation 计数仍是重要的 service/tool 级防线，但若目标是“绝不允许 subagent 写工作簿”，还需显式移除或替换 subagent middleware，不能只依赖 Data Agent prompt。
 
 ### General Agent：应作为默认入口
 
-General Agent 适合承接普通对话和按需加载的 Skills。若未来只是增加少量、同风险的只读工具，优先动态开放给它，不必立刻增加 Agent（[`general-agent.ts`](../../packages/client/src/agents/general-agent.ts)）。仍应审计 Deep Agents 默认注入的 filesystem 与 `task` 是否符合通用入口的预期能力。
+General Agent 适合承接普通对话和按需加载的 Skills。若未来只是增加少量、同风险的只读工具，优先动态开放给它，不必立刻增加 Agent（[`general-agent.ts`](../../packages/api/src/agents/general-agent.ts)）。仍应审计 Deep Agents 默认注入的 filesystem 与 `task` 是否符合通用入口的预期能力。
 
 ### Web Research Agent：保留独立模式是合理的，但不是绝对必须
 
-联网研究拥有外部搜索、实时信息、来源引用和不同失败/超时特征（[`web-research-agent.ts`](../../packages/client/src/agents/web-research-agent.ts)）。当前 UI 已显式提供 Web Research 模式，服务端也使用独立 `/chat/stream/v2` transport，因此保留独立顶层 Agent 有清楚的产品语义。
+联网研究拥有外部搜索、实时信息、来源引用和不同失败/超时特征（[`web-research-agent.ts`](../../packages/api/src/agents/web-research-agent.ts)）。当前 UI 已显式提供 Web Research 模式，服务端也使用独立 `/chat/stream/v2` transport，因此保留独立顶层 Agent 有清楚的产品语义。
 
 如果未来希望普通 Agent 自动回答偶发的最新信息请求，也可以把 `web_search` 作为动态只读工具开放给 General Agent；只有当联网研究需要长上下文、多轮搜索、独立预算或严格网络权限时，独立 Agent 的收益才足够明显。
 

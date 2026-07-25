@@ -198,7 +198,7 @@ src/
 └── config.ts            # 环境变量读取与校验
 ```
 
-这是对当前 `data-agent/packages/client` 最合适的规模：现有 `server.ts`、`agents/`、`tools/`、`services/`、`db/` 可以保留，只需在 `index.ts` 继续膨胀时新增 `routes/`，按 chat/files/skills 等 HTTP 资源拆成 Hono 子应用。没有证据支持为了“规范”再增加 controller、repository、use-case 三层。
+这是对当前 `data-agent/packages/api` 最合适的规模：现有 `server.ts`、`agents/`、`tools/`、`services/`、`db/` 可以保留，只需在 `index.ts` 继续膨胀时新增 `routes/`，按 chat/files/skills 等 HTTP 资源拆成 Hono 子应用。没有证据支持为了“规范”再增加 controller、repository、use-case 三层。
 
 ### 大型或插件化系统
 

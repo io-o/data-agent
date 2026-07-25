@@ -10,22 +10,22 @@
 
 | 包 | 职责 | 核心技术 |
 | --- | --- | --- |
-| `packages/client` | 服务端、Agent 编排、文件处理与 API | Hono、`deepagents`（核心 Agent 框架）、LangChain、Zod |
+| `packages/api` | 服务端、Agent 编排、文件处理与 API | Hono、`deepagents`（核心 Agent 框架）、LangChain、Zod |
 | `packages/web` | 浏览器端界面 | Vue 3、`@tdesign-vue-next/chat`（核心交互组件）、Vue Router、Vite |
 | `packages/shared` | 前后端共享的 schema、类型和纯逻辑 | TypeScript、Zod |
 
-依赖方向必须保持为 `web -> shared <- client`：
+依赖方向必须保持为 `web -> shared <- api`：
 
-- `client` 和 `web` 可以依赖 `@data-agent/shared`。
-- `client` 与 `web` 不得互相导入。
-- `shared` 不得依赖 `client`、`web`、Node.js 专属 API 或浏览器 DOM API。
+- `api` 和 `web` 可以依赖 `@data-agent/shared`。
+- `api` 与 `web` 不得互相导入。
+- `shared` 不得依赖 `api`、`web`、Node.js 专属 API 或浏览器 DOM API。
 - 跨端请求/响应契约优先在 `shared` 中用 Zod 定义，再通过 `z.infer` 导出类型；不要在前后端重复声明同一结构。
 
 ## 仓库结构
 
 ```text
 packages/
-├── client/
+├── api/
 │   └── src/
 │       ├── index.ts       # Hono 应用组合与全局中间件
 │       ├── server.ts      # Node.js 生产启动入口
@@ -51,23 +51,23 @@ packages/
 - 仅使用仓库声明的 `pnpm@10.33.2`，不要生成 npm 或 Yarn 锁文件。
 - 安装依赖：`pnpm install`。
 - 本地同时启动服务端和前端：`pnpm dev`。
-- 单独启动服务端：`pnpm dev:client`，默认监听 `http://localhost:3001`。
+- 单独启动服务端：`pnpm dev:api`，默认监听 `http://localhost:3001`。
 - 单独启动前端：`pnpm dev:web`，默认监听 `http://localhost:5173`，并将 `/api` 代理到服务端。
 - 全仓类型检查：`pnpm check-types`。
 - 构建应用包：`pnpm build`。
-- 包级检查：`pnpm --filter @data-agent/client check-types`、`pnpm --filter @data-agent/web check-types`、`pnpm --filter @data-agent/shared check-types`。
+- 包级检查：`pnpm --filter @data-agent/api check-types`、`pnpm --filter @data-agent/web check-types`、`pnpm --filter @data-agent/shared check-types`。
 
 新增依赖时必须加到实际使用它的包，不要无故加到根目录：
 
 ```bash
-pnpm --filter @data-agent/client add <package>
+pnpm --filter @data-agent/api add <package>
 pnpm --filter @data-agent/web add <package>
 pnpm --filter @data-agent/shared add <package>
 ```
 
 内部包依赖使用 `workspace:*`。多包共用的工具链版本优先维护在 `pnpm-workspace.yaml` 的 `catalog` 中。CI 安装使用 `pnpm install --frozen-lockfile`。
 
-注意：当前 `@data-agent/client` 的 `build` 脚本引用 `packages/client/tsconfig.build.json`，但该文件尚不存在。在补齐构建配置并实际执行前，不要声称 `pnpm build` 已通过。
+注意：当前 `@data-agent/api` 的 `build` 脚本引用 `packages/api/tsconfig.build.json`，但该文件尚不存在。在补齐构建配置并实际执行前，不要声称 `pnpm build` 已通过。
 
 ## TypeScript 通用约定
 
@@ -85,7 +85,7 @@ pnpm --filter @data-agent/shared add <package>
 - 若官方文档与本地安装版本的类型声明不一致，以当前锁定版本的实际导出和类型检查结果为准，并明确记录版本差异。
 - 无法从本地类型或官方文档确认的能力不得自行补造；应先说明缺失信息或提出可验证的替代方案。
 
-## 服务端约定（`packages/client`）
+## 服务端约定（`packages/api`）
 
 - Hono 应用保持在 `src/index.ts`，生产启动适配放在 `src/server.ts`；业务逻辑不要持续堆积在路由处理函数中。
 - API 路径统一使用 `/api` 前缀。输入在边界处通过 Zod/Hono validator 校验，响应契约应与 `shared` 保持一致。
@@ -118,7 +118,7 @@ pnpm --filter @data-agent/shared add <package>
 ## 修改与验证流程
 
 1. 修改前先定位受影响的包、入口和共享契约，保持改动小且可审查。
-2. 若 API 契约变化，先更新 `shared`，再同步 `client` 与 `web`。
+2. 若 API 契约变化，先更新 `shared`，再同步 `api` 与 `web`。
 3. 先运行受影响包的 `check-types`，再运行 `pnpm check-types`。
 4. 涉及构建配置或发布产物时再运行 `pnpm build`，并单独报告类型检查与构建结果。
 5. 涉及运行时交互时，启动相应应用验证实际路由、SSE、上传或页面行为；构建成功不能替代运行时验证。
@@ -136,7 +136,7 @@ pnpm --filter @data-agent/shared add <package>
 
 ### Issue tracker
 
-Issues are tracked in GitHub repository `gaowujian/data-agent`. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub repository `io-o/data-agent`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

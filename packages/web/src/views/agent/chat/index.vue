@@ -67,6 +67,14 @@
       <!-- 自定义底部操作区 -->
       <template #sender-footer-prefix>
         <div class="custom-sender">
+          <el-button
+            circle
+            aria-label="上传文件"
+            title="上传文件"
+            :disabled="isUploading"
+            :icon="Plus"
+            @click="handleUpload"
+          />
           <el-select-v2
             style="width: 150px"
             v-model="model"
@@ -76,12 +84,6 @@
       </template>
       <!-- 自定义底部操作区 右侧 -->
       <template #sender-actions>
-        <el-button
-          circle
-          :disabled="isUploading"
-          @click="handleUpload"
-          :icon="Upload"
-        />
         <el-button
           :disabled="query.length === 0 || isUploading || isSending"
           type="primary"
@@ -132,7 +134,7 @@ import {
   type WorkbookFileResponse,
 } from "@data-agent/shared";
 
-import { Upload, Position } from "@element-plus/icons-vue";
+import { Plus, Position } from "@element-plus/icons-vue";
 
 import { fetchWorkbookFile, uploadSpreadsheet } from "../common/api";
 import SpreadsheetDownloadCard from "../../../components/SpreadsheetDownloadCard.vue";

@@ -20,7 +20,7 @@ importers:
 
   .: {}
 
-  packages/client:
+  packages/api:
     dependencies:
       '@data-agent/shared':
         specifier: workspace:*

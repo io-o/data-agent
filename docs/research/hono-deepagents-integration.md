@@ -1,7 +1,7 @@
 # Hono.js 与 Deep Agents 联动方式调研
 
 访问日期：2026-07-25  
-适用仓库：`data-agent/packages/client`  
+适用仓库：`data-agent/packages/api`
 本地锁定版本：Hono `4.12.15`、`@hono/node-server` `2.0.0`、`@hono/zod-validator` `0.7.6`、Deep Agents `1.11.1`、LangGraph `1.4.8`
 
 ## 结论

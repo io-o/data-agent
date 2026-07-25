@@ -5,3 +5,5 @@ dist
 .env
 .env.*
 .data/
+/output/
+/outputs/
