@@ -19,6 +19,7 @@ import {
   formatWorkbookContextForAgent,
   formatWorkbookSamplesForResponse,
 } from '../services/workbook-context'
+import { getPersistence } from '../db'
 
 export type DataAgentResult = {
   text: string
@@ -36,6 +37,7 @@ export type DataAgentRunner = (input: {
 
 export type DataAgentStreamInput = {
   fileId: string
+  conversationId?: string
   messages: DeepChatMessage[]
   question: string
   ragContext?: string
@@ -176,6 +178,7 @@ export function createDataAgent(
   fileId: string,
   ragContext: string | undefined,
   skills: ResolvedAgentSkills,
+  persistent = false,
 ) {
   const record = getWorkbookRecord(fileId)
   if (!record) throw new Error('未找到可编辑的 XLSX，请重新上传文件')
@@ -234,6 +237,7 @@ export function createDataAgent(
       skills: skills.sources,
       permissions: createSkillPermissions(skills.names),
       middleware: createPreloadedSkillMiddleware(skills),
+      checkpointer: persistent ? getPersistence().checkpointer : undefined,
     }),
     getCommittedWorkbook: () => committedWorkbook,
   }
@@ -275,6 +279,7 @@ export const runDataAgent: DataAgentRunner = async ({
 
 export const streamDataAgent: DataAgentStreamRunner = ({
   fileId,
+  conversationId,
   messages,
   question,
   ragContext,
@@ -286,7 +291,7 @@ export const streamDataAgent: DataAgentStreamRunner = ({
     question,
     skills,
   )
-  if (workbookMetadataResult) {
+  if (workbookMetadataResult && !conversationId) {
     return {
       text: (async function* () {
         yield workbookMetadataResult.text
@@ -299,6 +304,7 @@ export const streamDataAgent: DataAgentStreamRunner = ({
     fileId,
     ragContext,
     skills,
+    Boolean(conversationId),
   )
   let streamedText = ''
 
@@ -306,7 +312,13 @@ export const streamDataAgent: DataAgentStreamRunner = ({
     text: (async function* () {
       const run = await agent.streamEvents(
         { messages: toAgentMessages(messages, question) },
-        { version: 'v3', signal },
+        {
+          version: 'v3',
+          signal,
+          ...(conversationId
+            ? { configurable: { thread_id: conversationId } }
+            : {}),
+        },
       )
 
       for await (const message of run.messages) {

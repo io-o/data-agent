@@ -13,6 +13,7 @@ import { streamGeneralAgent } from '../agents/general-agent'
 import { createWebResearchAgent } from '../agents/web-research-agent'
 import { getBochaApiKey } from '../config'
 import {
+  ensureFileIndex,
   getFileRecord,
   retrieveTopChunksByQuery,
   runIngestExcelJob,
@@ -21,7 +22,12 @@ import {
   resolveAgentSkills,
   UnknownAgentSkillsError,
 } from '../services/skill-registry'
-import { getWorkbookRecord } from '../services/workbook-store'
+import {
+  getConversationFile,
+  getOwnedFile,
+  getPersistedWorkbook,
+  getWorkbookRecord,
+} from '../services/workbook-store'
 import {
   DATA_AGENT_KEY,
   chatStreamRequestSchema,
@@ -32,6 +38,14 @@ import {
   type DeepChatMessage,
   type DeepChatResponse,
 } from '@data-agent/shared'
+import type { AuthEnv } from '../auth-context'
+import { getAuthenticatedUser } from '../auth-context'
+import {
+  acquireConversationRun,
+  getConversation,
+  releaseConversationRun,
+  touchConversation,
+} from '../services/conversations'
 
 const RAG_TOP_K = 6
 
@@ -147,8 +161,8 @@ function publicServiceError(error: unknown, fallback: string): string {
 
 export function createChatRoutes(
   dependencies: ChatRoutesDependencies = {},
-): Hono {
-  const app = new Hono()
+): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>()
   const executeDataAgent = dependencies.dataAgentRunner ?? runDataAgent
   const executeDataAgentStream =
     dependencies.dataAgentStreamRunner ?? streamDataAgent
@@ -158,9 +172,14 @@ export function createChatRoutes(
   app.post('/chat', zValidator('json', deepChatRequestSchema), async (c) => {
     try {
       const body = c.req.valid('json')
+      const user = getAuthenticatedUser(c)
       const skills = await resolveAgentSkills(body.skills)
       const rag = resolveDeepChatRagFields(body)
-      if (rag && getWorkbookRecord(rag.fileId)) {
+      const file = rag ? getOwnedFile(user.id, rag.fileId) : undefined
+      if (rag && !file) return c.json({ error: '未找到该 fileId' }, 404)
+      if (file) ensureFileIndex(file)
+      const workbook = file ? getPersistedWorkbook(file) : undefined
+      if (rag && workbook) {
         const result = await executeDataAgent({
           fileId: rag.fileId,
           messages: body.messages,
@@ -215,20 +234,48 @@ export function createChatRoutes(
     }
   })
 
-  app.post('/chat/stream', (c) => {
+  app.post('/chat/stream', async (c) => {
     const signal = c.req.raw.signal
+    let request: ReturnType<typeof chatStreamRequestSchema.parse>
+    try {
+      request = chatStreamRequestSchema.parse(await c.req.json<unknown>())
+    } catch {
+      return c.json({ error: '对话请求格式错误' }, 400)
+    }
+    if (!request.conversationId) {
+      return c.json({ error: 'Agent·流式需要 conversationId' }, 400)
+    }
+    if (!request.message) return c.json({ error: '请提供非空消息' }, 400)
+    const conversationId = request.conversationId
+    const user = getAuthenticatedUser(c)
+    if (!getConversation(user.id, conversationId)) {
+      return c.json({ error: '未找到该对话' }, 404)
+    }
+    if (request.key === DATA_AGENT_KEY) {
+      const file = getConversationFile(user.id, conversationId)
+      if (!file || file.fileId !== request.fileId) {
+        return c.json({ error: '未找到该对话文件' }, 404)
+      }
+      getPersistedWorkbook(file)
+      ensureFileIndex(file)
+    }
+    if (!acquireConversationRun(conversationId)) {
+      return c.json({ error: '该对话正在生成回复' }, 409)
+    }
+    touchConversation(user.id, conversationId, request.message)
 
     return streamSSE(c, async (sse) => {
       let agentKey: string | undefined
       try {
-        const request = chatStreamRequestSchema.parse(await c.req.json<unknown>())
         agentKey = request.key
         const skills = await resolveAgentSkills(request.skills)
+        const newestMessage = [{ role: 'user' as const, content: request.message }]
 
         if (request.key === DATA_AGENT_KEY) {
           const dataAgent = executeDataAgentStream({
             fileId: request.fileId,
-            messages: toDeepChatMessages(request.messages),
+            conversationId,
+            messages: toDeepChatMessages(newestMessage),
             question: request.message,
             ragContext: await getOptionalRagContext(
               request.fileId,
@@ -264,7 +311,8 @@ export function createChatRoutes(
         await streamTextToSse(
           sse,
           executeGeneralAgentStream({
-            messages: request.messages,
+            conversationId,
+            messages: newestMessage,
             skills,
             signal,
           }),
@@ -283,6 +331,8 @@ export function createChatRoutes(
             ? 'Data Agent 调用失败'
             : '通用 Agent 调用失败'
         await writeSseError(sse, publicServiceError(error, fallback))
+      } finally {
+        releaseConversationRun(conversationId)
       }
     })
   })

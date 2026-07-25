@@ -14,15 +14,21 @@ export default defineConfig(({ mode }) => {
     'SILICONFLOW_',
     'LLM_',
     'BOCHA_',
+    'DATA_AGENT_',
   ])
-  for (const name of ['SILICONFLOW_API_KEY', 'LLM_MODEL', 'BOCHA_API_KEY'] as const) {
+  for (const name of [
+    'SILICONFLOW_API_KEY',
+    'LLM_MODEL',
+    'BOCHA_API_KEY',
+    'DATA_AGENT_DATA_DIR',
+  ] as const) {
     if (!process.env[name] && env[name]) process.env[name] = env[name]
   }
 
   return {
     plugins: [
       devServer({
-        entry: 'src/index.ts',
+        entry: 'src/dev.ts',
         adapter: nodeAdapter,
       }),
     ],

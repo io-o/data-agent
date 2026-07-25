@@ -1,6 +1,7 @@
 import { parseExcelBuffer } from './excel-parser'
 import { chunkParsedExcelToTexts } from './excel-chunk'
 import { embedTexts } from './embeddings'
+import { listPersistedFiles } from './workbook-store'
 
 export type FileIngestStatus = 'pending' | 'processing' | 'completed' | 'failed'
 
@@ -50,6 +51,43 @@ export function createPendingFileRecord(
 
 export function getFileRecord(fileId: string): FileIngestRecord | undefined {
   return store.get(fileId)
+}
+
+export function ensureFileIndex(file: {
+  fileId: string
+  fileName: string
+  currentVersion: number
+  buffer: Buffer
+}): FileIngestRecord {
+  const existing = getFileRecord(file.fileId)
+  if (existing) return existing
+  const record = createPendingFileRecord(file.fileId, file.fileName)
+  void runIngestExcelJob(
+    file.fileId,
+    file.buffer,
+    file.fileName,
+    file.currentVersion,
+  ).catch(() => undefined)
+  return record
+}
+
+export async function restoreFileIndexes(): Promise<void> {
+  await Promise.all(
+    listPersistedFiles().map(async (file) => {
+      if (getFileRecord(file.fileId)) return
+      createPendingFileRecord(file.fileId, file.fileName)
+      try {
+        await runIngestExcelJob(
+          file.fileId,
+          file.buffer,
+          file.fileName,
+          file.currentVersion,
+        )
+      } catch {
+        // 失败状态由 runIngestExcelJob 保留，文件仍可用工作簿概要分析。
+      }
+    }),
+  )
 }
 
 function touch(rec: FileIngestRecord) {

@@ -17,8 +17,10 @@
     "@langchain/core": "^1.2.0",
     "@langchain/langgraph": "^1.4.4",
     "@langchain/langgraph-checkpoint": "^1.1.2",
+    "@langchain/langgraph-checkpoint-sqlite": "^1.0.3",
     "@langchain/langgraph-sdk": "^1.9.23",
     "@langchain/openai": "^1.4.5",
+    "better-sqlite3": "^12.11.1",
     "deepagents": "^1.11.1",
     "fflate": "^0.8.3",
     "hono": "^4.12.15",
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@hono/vite-dev-server": "^0.25.3",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

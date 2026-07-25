@@ -28,7 +28,9 @@ export const workbookSheetSummarySchema = z.object({
 
 export const workbookFileResponseSchema = z.object({
   fileId: z.string().min(1),
+  conversationId: z.string().uuid().optional(),
   fileName: z.string().min(1),
+  size: z.number().int().nonnegative().optional(),
   status: z.literal('ready'),
   sheetNames: z.array(z.string().min(1)).default([]),
   sheets: z.array(workbookSheetSummarySchema).default([]),
@@ -297,6 +299,7 @@ const chatStreamInputMessageSchema = z
 export const chatStreamRequestSchema = z
   .object({
     key: z.unknown().optional(),
+    conversationId: z.unknown().optional(),
     fileId: z.unknown().optional(),
     message: z.unknown().optional(),
     prompt: z.unknown().optional(),
@@ -323,14 +326,18 @@ export const chatStreamRequestSchema = z
             : 'user'
       messages.push({ role, content })
     }
+    const latestUserMessage = [...messages]
+      .reverse()
+      .find((item) => item.role === 'user')?.content
     const message =
       coerceMessageText(data.message) ??
       coerceMessageText(data.prompt) ??
-      messages[messages.length - 1]?.content ??
+      latestUserMessage ??
       ''
 
     return {
       key: coerceMessageText(data.key),
+      conversationId: coerceMessageText(data.conversationId),
       fileId: coerceMessageText(data.fileId) ?? '',
       message,
       messages:
@@ -341,6 +348,15 @@ export const chatStreamRequestSchema = z
             : [],
       includeEchartDemo: data.includeEchartDemo === true,
       skills: data.skills,
+    }
+  })
+  .superRefine((data, ctx) => {
+    if (data.conversationId && !z.string().uuid().safeParse(data.conversationId).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'conversationId 必须是 UUID',
+        path: ['conversationId'],
+      })
     }
   })
 

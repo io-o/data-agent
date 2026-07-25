@@ -6,6 +6,7 @@
  * @Description: config
  */
 import { SILICONFLOW_BASE_URL } from '@data-agent/shared'
+import { resolve } from 'node:path'
 
 /** 与 SiliconFlow OpenAI 兼容接口共用的 Key（优先环境变量） */
 export function getSiliconflowApiKey(): string {
@@ -26,6 +27,12 @@ export function getBochaApiKey(): string {
     )
   }
   return apiKey
+}
+
+export function getDataAgentDataDir(): string {
+  return resolve(
+    process.env.DATA_AGENT_DATA_DIR?.trim() || resolve(process.cwd(), '.data'),
+  )
 }
 
 export { SILICONFLOW_BASE_URL }

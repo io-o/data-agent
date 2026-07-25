@@ -16,3 +16,5 @@ export const envSchema = z.object({
 })
 
 export * from './chat'
+export * from './auth'
+export * from './conversation'

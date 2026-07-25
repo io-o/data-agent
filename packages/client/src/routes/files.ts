@@ -1,41 +1,44 @@
 import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
-import type { WorkbookFileResponse } from '@data-agent/shared'
+import {
+  conversationIdSchema,
+  type WorkbookFileResponse,
+} from '@data-agent/shared'
 import {
   createPendingFileRecord,
+  ensureFileIndex,
   getFileRecord,
   runIngestExcelJob,
 } from '../services/file-ingest'
 import {
   getStoredArtifact,
-  getWorkbookRecord,
-  storeUploadedWorkbook,
-  toWorkbookFileResponse,
+  getConversationFile,
+  getOwnedFile,
+  storeConversationFile,
+  toPersistedFileResponse,
 } from '../services/workbook-store'
 import { EXCEL_MAX_FILE_BYTES } from '../services/excel-parser'
+import type { AuthEnv } from '../auth-context'
+import { getAuthenticatedUser } from '../auth-context'
+import {
+  createConversation,
+  getConversation,
+} from '../services/conversations'
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-function fileResponse(fileId: string): WorkbookFileResponse | undefined {
-  const workbook = getWorkbookRecord(fileId)
-  const index = getFileRecord(fileId)
-  if (workbook) {
-    return toWorkbookFileResponse(workbook, {
-      status: index?.status ?? 'pending',
-      error: index?.error,
-    })
-  }
-  if (!index) return undefined
-  return {
-    fileId,
-    fileName: index.fileName ?? 'upload.xls',
-    status: 'ready',
-    sheetNames: [],
-    sheets: [],
-    indexStatus: index.status,
-    indexError: index.error,
-  }
+function fileResponse(
+  userId: string,
+  fileId: string,
+): WorkbookFileResponse | undefined {
+  const file = getOwnedFile(userId, fileId)
+  if (!file) return undefined
+  const index = getFileRecord(fileId) ?? ensureFileIndex(file)
+  return toPersistedFileResponse(file, {
+    status: index.status,
+    error: index.error,
+  })
 }
 
 function contentDisposition(fileName: string): string {
@@ -43,11 +46,14 @@ function contentDisposition(fileName: string): string {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
 }
 
-export function createFilesRoutes(): Hono {
-  const app = new Hono()
+export function createFilesRoutes(): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>()
 
   app.get('/files/:fileId', (c) => {
-    const response = fileResponse(c.req.param('fileId'))
+    const response = fileResponse(
+      getAuthenticatedUser(c).id,
+      c.req.param('fileId'),
+    )
     return response
       ? c.json(response)
       : c.json({ error: '未找到该 fileId' }, 404)
@@ -57,6 +63,7 @@ export function createFilesRoutes(): Hono {
     let fileId: string | undefined
     try {
       const form = await c.req.formData()
+      const user = getAuthenticatedUser(c)
       const file = form.get('file')
       if (!(file instanceof File)) {
         return c.json({ error: '请使用 multipart 字段名 file 上传文件' }, 400)
@@ -74,13 +81,35 @@ export function createFilesRoutes(): Hono {
 
       fileId = randomUUID()
       const buffer = Buffer.from(await file.arrayBuffer())
-      createPendingFileRecord(fileId, fileName)
-      if (lower.endsWith('.xlsx')) {
-        storeUploadedWorkbook(fileId, buffer, fileName)
+      const requestedConversationId = form.get('conversationId')
+      const parsedConversationId = requestedConversationId
+        ? conversationIdSchema.safeParse(requestedConversationId)
+        : undefined
+      if (parsedConversationId && !parsedConversationId.success) {
+        return c.json({ error: 'conversationId 格式错误' }, 400)
       }
+      let conversation =
+        parsedConversationId?.success
+          ? getConversation(user.id, parsedConversationId.data)
+          : undefined
+      if (requestedConversationId && !conversation) {
+        return c.json({ error: '未找到该对话' }, 404)
+      }
+      conversation ??= createConversation(user.id)
+      if (getConversationFile(user.id, conversation.id)) {
+        conversation = createConversation(user.id)
+      }
+      storeConversationFile({
+        fileId,
+        userId: user.id,
+        conversationId: conversation.id,
+        fileName,
+        buffer,
+      })
+      createPendingFileRecord(fileId, fileName)
 
       void runIngestExcelJob(fileId, buffer, fileName, 0).catch(() => undefined)
-      const response = fileResponse(fileId)
+      const response = fileResponse(user.id, fileId)
       if (!response) throw new Error('上传记录创建失败')
       return c.json(response)
     } catch (error) {
@@ -90,7 +119,10 @@ export function createFilesRoutes(): Hono {
   })
 
   app.get('/artifacts/:artifactId/download', (c) => {
-    const artifact = getStoredArtifact(c.req.param('artifactId'))
+    const artifact = getStoredArtifact(
+      c.req.param('artifactId'),
+      getAuthenticatedUser(c).id,
+    )
     if (!artifact) return c.json({ error: '下载产物不存在或已失效' }, 404)
     return c.body(new Uint8Array(artifact.buffer), 200, {
       'Content-Type': XLSX_MIME,

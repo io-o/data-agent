@@ -43,6 +43,9 @@
             overflow="scrollX"
             @remove="handleAttachmentRemove"
           />
+          <p v-if="uploadError || chatError" class="sender-error" role="alert">
+            {{ uploadError || chatError }}
+          </p>
           <!-- <p v-if="activeFile" class="sender-file-status">
             已上传 {{ activeFile.fileName }}，已绑定 Data Agent；
             {{ formatIndexStatus(activeFile.indexStatus) }}
@@ -124,6 +127,7 @@ import {
   deepChatResponseSchema,
   downloadArtifactSchema,
   type AgentSkill,
+  type ConversationDetailResponse,
   type DownloadArtifact,
   type WorkbookFileResponse,
 } from "@data-agent/shared";
@@ -157,7 +161,7 @@ type UploadedAttachment = {
   name: string;
   size: number;
   type: string;
-  raw: File;
+  raw?: File;
   status: "success";
 };
 
@@ -169,6 +173,8 @@ const props = withDefaults(
   defineProps<{
     skills?: AgentSkill[];
     service?: ChatService;
+    conversationId?: string;
+    conversation?: ConversationDetailResponse;
   }>(),
   {
     skills: () => [],
@@ -178,12 +184,48 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   "skill-select": [skill: AgentSkill];
+  "conversation-change": [conversationId: string];
+  "conversation-updated": [];
 }>();
 
-const initialMessages: ChatMessagesData[] = [];
+const initialMessages: ChatMessagesData[] = (props.conversation?.messages ?? []).map(
+  (message): ChatMessagesData => {
+    if (message.role === "assistant") {
+      return {
+        id: message.id,
+        role: "assistant",
+        content: [{ type: "markdown", data: message.content }],
+        status: "complete",
+      };
+    }
+    if (message.role === "system") {
+      return {
+        id: message.id,
+        role: "system",
+        content: [{ type: "text", data: message.content }],
+        status: "complete",
+      };
+    }
+    return {
+      id: message.id,
+      role: "user",
+      content: [{ type: "text", data: message.content }],
+      status: "complete",
+    };
+  },
+);
 const messages = shallowRef<ChatMessagesData[]>([]);
-const activeFile = shallowRef<WorkbookFileResponse>();
-const files = ref<UploadedAttachment[]>([]);
+const activeFile = shallowRef<WorkbookFileResponse | undefined>(
+  props.conversation?.file ?? undefined,
+);
+const files = ref<UploadedAttachment[]>(props.conversation?.file
+  ? [{
+      name: props.conversation.file.fileName,
+      size: props.conversation.file.size ?? 0,
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      status: "success",
+    }]
+  : []);
 const isUploading = ref(false);
 const isSending = ref(false);
 const uploadError = ref("");
@@ -448,7 +490,9 @@ const chatServiceConfig: ChatServiceConfig = {
     const prompt =
       typeof innerParams.prompt === "string" ? innerParams.prompt : "";
     const file = activeFile.value;
-    const messages = toStreamRequestMessages(prompt);
+    const messages = props.service === "agent-stream"
+      ? [{ role: "user" as const, content: prompt }]
+      : toStreamRequestMessages(prompt);
     const skills = toSkillNames(innerParams.skills);
     return {
       headers: {
@@ -466,6 +510,7 @@ const chatServiceConfig: ChatServiceConfig = {
             }
           : {
               key: file ? DATA_AGENT_KEY : undefined,
+              conversationId: props.conversationId,
               fileId: file?.fileId,
               messages,
               skills,
@@ -475,6 +520,7 @@ const chatServiceConfig: ChatServiceConfig = {
   },
   onComplete: (_isAborted, _params, result: unknown) => {
     isSending.value = false;
+    if (props.service === "agent-stream") emit("conversation-updated");
     if (props.service !== "agent-batch") return;
 
     const parsed = deepChatResponseSchema.safeParse(result);
@@ -503,7 +549,7 @@ async function uploadSelectedFile(file: File): Promise<void> {
   isUploading.value = true;
   uploadError.value = "";
   try {
-    const uploadedFile = await uploadSpreadsheet(file);
+    const uploadedFile = await uploadSpreadsheet(file, props.conversationId);
     activeFile.value = uploadedFile;
     startIndexStatusPolling(uploadedFile);
     files.value = [
@@ -515,6 +561,13 @@ async function uploadSelectedFile(file: File): Promise<void> {
         status: "success",
       },
     ];
+    emit("conversation-updated");
+    if (
+      uploadedFile.conversationId &&
+      uploadedFile.conversationId !== props.conversationId
+    ) {
+      emit("conversation-change", uploadedFile.conversationId);
+    }
   } catch (error) {
     uploadError.value = toErrorMessage(error, "文件上传失败");
   } finally {

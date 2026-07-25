@@ -37,17 +37,25 @@
           </div>
 
           <div v-if="filteredList.length" class="conversation-items">
-            <button
+            <div
               v-for="item in filteredList"
               :key="item.id"
               class="item"
               :class="{ 'is-active': item.id === props.activeId }"
-              type="button"
-              @click="emit('select', item.id)"
             >
-              <span class="conversation-dot" aria-hidden="true"></span>
-              <span class="title">{{ item.title }}</span>
-            </button>
+              <button class="item-select" type="button" @click="emit('select', item.id)">
+                <span class="conversation-dot" aria-hidden="true"></span>
+                <span class="title">{{ item.title }}</span>
+              </button>
+              <button
+                class="delete-button"
+                type="button"
+                :aria-label="`删除对话 ${item.title}`"
+                @click="emit('delete', item.id)"
+              >
+                ×
+              </button>
+            </div>
           </div>
 
           <div v-else class="empty-state">
@@ -61,20 +69,17 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-
-interface Conversation {
-  id: string
-  title: string
-}
+import type { ConversationSummary } from '@data-agent/shared'
 
 const props = defineProps<{
-  list: Conversation[]
+  list: ConversationSummary[]
   activeId?: string
 }>()
 
 const emit = defineEmits<{
   'create-conversation': []
   select: [id: string]
+  delete: [id: string]
 }>()
 
 const keyword = ref('')
@@ -238,17 +243,44 @@ const filteredList = computed(() => {
   align-items: center;
   width: 100%;
   min-width: 0;
-  padding: 9px 8px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: #363b44;
-  cursor: pointer;
   font: inherit;
   font-size: 13px;
   line-height: 20px;
   text-align: left;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.item-select {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 9px 8px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.delete-button {
+  width: 28px;
+  border: 0;
+  color: #9aa1ad;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.item:hover .delete-button,
+.delete-button:focus-visible {
+  opacity: 1;
 }
 
 .item + .item {

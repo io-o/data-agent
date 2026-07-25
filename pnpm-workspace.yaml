@@ -10,3 +10,6 @@ peerDependencyRules:
   ignoreMissing:
     - miniflare
     - wrangler
+
+onlyBuiltDependencies:
+  - better-sqlite3
