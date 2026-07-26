@@ -21,53 +21,24 @@
       <!-- 中间聊天区域 -->
       <el-splitter-panel :min="400">
         <div class="chat-main">
-          <div class="service-tabs" role="tablist" aria-label="Chat 服务">
-            <button
-              v-for="(service, index) in chatServices"
-              :id="`service-tab-${service.id}`"
-              :key="service.id"
-              class="service-tab"
-              :class="{ 'is-active': activeService === service.id }"
-              type="button"
-              role="tab"
-              :aria-controls="`service-panel-${service.id}`"
-              :aria-selected="activeService === service.id"
-              :tabindex="activeService === service.id ? 0 : -1"
-              @click="activeService = service.id"
-              @keydown="handleServiceTabKeydown($event, index)"
-            >
-              {{ service.label }}
-            </button>
-            <span class="service-tabs__spacer"></span>
+          <div class="chat-header">
+            <span class="chat-header__spacer"></span>
             <span v-if="user" class="current-user">{{ user.username }}</span>
             <button class="logout-button" type="button" @click="signOut">退出</button>
           </div>
 
           <p v-if="pageError" class="page-error" role="alert">{{ pageError }}</p>
 
-          <section
-            v-for="service in chatServices"
-            v-show="activeService === service.id"
-            :id="`service-panel-${service.id}`"
-            :key="service.id"
+          <ChatPanel
+            :key="activeId"
+            service="ag-ui"
             class="chat-service-panel"
-            role="tabpanel"
-            :aria-labelledby="`service-tab-${service.id}`"
-          >
-            <ChatPanel
-              :key="service.id === 'agent-stream' || service.id === 'ag-ui'
-                ? `${service.id}-${activeId}`
-                : service.id"
-              :service="service.id"
-              :skills="skills"
-              :conversation-id="activeId || undefined"
-              :conversation="service.id === 'agent-stream' || service.id === 'ag-ui'
-                ? activeConversation
-                : undefined"
-              @conversation-change="handleConversationChange"
-              @conversation-updated="refreshConversationList"
-            />
-          </section>
+            :skills="skills"
+            :conversation-id="activeId || undefined"
+            :conversation="activeConversation"
+            @conversation-change="handleConversationChange"
+            @conversation-updated="refreshConversationList"
+          />
         </div>
       </el-splitter-panel>
       <!-- 右侧渲染区域 默认隐藏 -->
@@ -102,16 +73,6 @@ const ConversationList = defineAsyncComponent(() => import('./list/index.vue'))
 const ChatPanel = defineAsyncComponent(() => import('./chat/index.vue'))
 const RenderPanel = defineAsyncComponent(() => import('./render/index.vue'))
 
-const chatServices = [
-  { id: 'ag-ui', label: 'AG-UI' },
-  { id: 'web-research', label: '联网研究' },
-  { id: 'agent-stream', label: 'Agent·流式' },
-  { id: 'agent-batch', label: 'Agent·非流式' },
-] as const
-
-type ChatService = (typeof chatServices)[number]['id']
-
-const activeService = ref<ChatService>('agent-stream')
 const showRenderArea = ref(false)
 const router = useRouter()
 const list = ref<ConversationSummary[]>([])
@@ -138,7 +99,6 @@ async function selectConversation(id: string): Promise<void> {
   try {
     activeConversation.value = await fetchConversation(id)
     activeId.value = id
-    activeService.value = 'agent-stream'
   } catch (error) {
     pageError.value = error instanceof Error ? error.message : '对话加载失败'
   }
@@ -193,23 +153,6 @@ onMounted(() => {
   })()
 })
 
-const handleServiceTabKeydown = (event: KeyboardEvent, index: number) => {
-  let nextIndex: number | undefined
-  if (event.key === 'ArrowRight') nextIndex = (index + 1) % chatServices.length
-  if (event.key === 'ArrowLeft') nextIndex = (index - 1 + chatServices.length) % chatServices.length
-  if (event.key === 'Home') nextIndex = 0
-  if (event.key === 'End') nextIndex = chatServices.length - 1
-  if (nextIndex === undefined) return
-
-  event.preventDefault()
-  activeService.value = chatServices[nextIndex].id
-  if (event.currentTarget instanceof HTMLElement) {
-    event.currentTarget.parentElement
-      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-      [nextIndex]?.focus()
-  }
-}
-
 </script>
 
 <style scoped>
@@ -227,14 +170,14 @@ const handleServiceTabKeydown = (event: KeyboardEvent, index: number) => {
   height: 100%;
 }
 
-.service-tabs {
+.chat-header {
   display: flex;
   gap: 4px;
-  padding: 8px 12px 0;
+  padding: 8px 12px;
   border-bottom: 1px solid #e7e7e7;
 }
 
-.service-tabs__spacer {
+.chat-header__spacer {
   flex: 1;
 }
 
@@ -256,29 +199,6 @@ const handleServiceTabKeydown = (event: KeyboardEvent, index: number) => {
   margin: 8px 12px 0;
   color: #d54941;
   font-size: 12px;
-}
-
-.service-tab {
-  padding: 8px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: #606266;
-  background: transparent;
-  cursor: pointer;
-}
-
-.service-tab:hover,
-.service-tab.is-active {
-  color: #409eff;
-}
-
-.service-tab.is-active {
-  border-bottom-color: #409eff;
-}
-
-.service-tab:focus-visible {
-  outline: 2px solid #409eff;
-  outline-offset: 2px;
 }
 
 .agent-content {

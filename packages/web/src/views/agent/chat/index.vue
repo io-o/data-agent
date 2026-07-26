@@ -186,7 +186,7 @@ const props = withDefaults(
   }>(),
   {
     skills: () => [],
-    service: "agent-stream",
+    service: "ag-ui",
   },
 );
 

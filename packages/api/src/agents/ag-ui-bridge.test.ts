@@ -156,4 +156,21 @@ describe('AgUiEventBridge', () => {
       EventType.RUN_ERROR,
     ])
   })
+
+  it('keeps concurrent lifecycle steps distinct by namespace', () => {
+    const bridge = new AgUiEventBridge({ threadId: 'thread-1', runId: 'run-1' })
+    const mapped = [
+      event(1, 'lifecycle', { event: 'started', graph_name: 'model_request' }, ['model_request:first']),
+      event(2, 'lifecycle', { event: 'started', graph_name: 'model_request' }, ['model_request:second']),
+      event(3, 'lifecycle', { event: 'completed', graph_name: 'model_request' }, ['model_request:first']),
+      event(4, 'lifecycle', { event: 'completed', graph_name: 'model_request' }, ['model_request:second']),
+    ].flatMap((item) => bridge.translate(item))
+
+    expect(mapped.map((item) => ({ type: item.type, stepName: 'stepName' in item ? item.stepName : undefined }))).toEqual([
+      { type: EventType.STEP_STARTED, stepName: 'model_request:first' },
+      { type: EventType.STEP_STARTED, stepName: 'model_request:second' },
+      { type: EventType.STEP_FINISHED, stepName: 'model_request:first' },
+      { type: EventType.STEP_FINISHED, stepName: 'model_request:second' },
+    ])
+  })
 })

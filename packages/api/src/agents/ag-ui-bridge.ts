@@ -250,9 +250,7 @@ export class AgUiEventBridge {
         : []
     }
 
-    const stepName =
-      optionalString(event.params.data, 'graph_name') ??
-      event.params.namespace.join('/')
+    const stepName = event.params.namespace.join('/')
     if (status === 'started') {
       this.openSteps.add(stepName)
       return [{ type: EventType.STEP_STARTED, stepName, timestamp: event.params.timestamp }]
