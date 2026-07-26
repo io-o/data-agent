@@ -1,4 +1,5 @@
 import { createDeepAgent, StateBackend } from 'deepagents'
+import type { ProtocolEvent } from '@langchain/langgraph'
 import { createChatModel } from './llm'
 import { createPreloadedSkillMiddleware } from './preloaded-skill-middleware'
 import {
@@ -23,6 +24,10 @@ export type GeneralAgentStreamInput = {
 export type GeneralAgentStreamRunner = (
   input: GeneralAgentStreamInput,
 ) => AsyncIterable<string>
+
+export type GeneralAgentEventRunner = (
+  input: GeneralAgentStreamInput,
+) => AsyncIterable<ProtocolEvent>
 
 function createGeneralAgent(
   skills: ResolvedAgentSkills,
@@ -68,4 +73,25 @@ export const streamGeneralAgent: GeneralAgentStreamRunner = async function* ({
       if (delta) yield delta
     }
   }
+}
+
+export const streamGeneralAgentEvents: GeneralAgentEventRunner = async function* ({
+  messages,
+  conversationId,
+  skills,
+  signal,
+}) {
+  const agent = createGeneralAgent(skills, Boolean(conversationId))
+  const run = await agent.streamEvents(
+    { messages },
+    {
+      version: 'v3',
+      signal,
+      ...(conversationId
+        ? { configurable: { thread_id: conversationId } }
+        : {}),
+    },
+  )
+
+  yield* run
 }

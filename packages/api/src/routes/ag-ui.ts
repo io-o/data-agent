@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import {
   EventSchemas,
   EventType,
@@ -10,8 +9,9 @@ import { selectedAgentSkillsSchema } from '@data-agent/shared'
 import { Hono } from 'hono'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 import { z } from 'zod'
-import type { GeneralAgentStreamRunner } from '../agents/general-agent'
-import { streamGeneralAgent } from '../agents/general-agent'
+import { AgUiEventBridge } from '../agents/ag-ui-bridge'
+import type { GeneralAgentEventRunner } from '../agents/general-agent'
+import { streamGeneralAgentEvents } from '../agents/general-agent'
 import type { AuthEnv } from '../auth-context'
 import { getAuthenticatedUser } from '../auth-context'
 import {
@@ -30,7 +30,7 @@ const forwardedPropsSchema = z
   .strict()
 
 export type AgUiRoutesDependencies = {
-  agUiRunner?: GeneralAgentStreamRunner
+  agUiRunner?: GeneralAgentEventRunner
 }
 
 function getNewestUserMessage(messages: unknown[]): string | undefined {
@@ -63,7 +63,7 @@ export function createAgUiRoutes(
   dependencies: AgUiRoutesDependencies = {},
 ): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
-  const runAgent = dependencies.agUiRunner ?? streamGeneralAgent
+  const runAgent = dependencies.agUiRunner ?? streamGeneralAgentEvents
 
   app.post('/', async (c) => {
     const parsed = RunAgentInputSchema.safeParse(
@@ -106,8 +106,11 @@ export function createAgUiRoutes(
       const encoder = new EventEncoder()
       const controller = new AbortController()
       const abort = (): void => controller.abort()
-      let messageStarted = false
-      const messageId = randomUUID()
+      const bridge = new AgUiEventBridge({
+        threadId: input.threadId,
+        runId: input.runId,
+        parentRunId: input.parentRunId,
+      })
       requestSignal.addEventListener('abort', abort, { once: true })
       sse.onAbort(abort)
 
@@ -119,64 +122,24 @@ export function createAgUiRoutes(
           parentRunId: input.parentRunId,
         })
 
-        for await (const delta of runAgent({
+        for await (const event of runAgent({
           messages: [{ role: 'user', content: message }],
           conversationId: input.threadId,
           skills,
           signal: controller.signal,
         })) {
           if (controller.signal.aborted) return
-          if (!delta) continue
-          if (!messageStarted) {
-            await emit(sse, encoder, {
-              type: EventType.TEXT_MESSAGE_START,
-              messageId,
-              role: 'assistant',
-            })
-            messageStarted = true
+          for (const mapped of bridge.translate(event)) {
+            await emit(sse, encoder, mapped)
           }
-          await emit(sse, encoder, {
-            type: EventType.TEXT_MESSAGE_CONTENT,
-            messageId,
-            delta,
-          })
         }
 
-        if (!messageStarted) {
-          await emit(sse, encoder, {
-            type: EventType.TEXT_MESSAGE_START,
-            messageId,
-            role: 'assistant',
-          })
-          await emit(sse, encoder, {
-            type: EventType.TEXT_MESSAGE_CONTENT,
-            messageId,
-            delta: 'Agent 没有返回可展示的文本。',
-          })
-          messageStarted = true
-        }
-        await emit(sse, encoder, {
-          type: EventType.TEXT_MESSAGE_END,
-          messageId,
-        })
-        await emit(sse, encoder, {
-          type: EventType.RUN_FINISHED,
-          threadId: input.threadId,
-          runId: input.runId,
-          outcome: { type: 'success' },
-        })
+        for (const mapped of bridge.finish()) await emit(sse, encoder, mapped)
       } catch (error) {
         if (controller.signal.aborted) return
-        if (messageStarted) {
-          await emit(sse, encoder, {
-            type: EventType.TEXT_MESSAGE_END,
-            messageId,
-          })
+        for (const mapped of bridge.finish({ message: publicError(error) })) {
+          await emit(sse, encoder, mapped)
         }
-        await emit(sse, encoder, {
-          type: EventType.RUN_ERROR,
-          message: publicError(error),
-        })
       } finally {
         requestSignal.removeEventListener('abort', abort)
         releaseConversationRun(input.threadId)

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventSchemas, EventType, type RunAgentInput } from '@ag-ui/core'
+import type { ProtocolEvent } from '@langchain/langgraph'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { closePersistenceForTests } from '../db'
 import { createApp } from '../index'
@@ -31,14 +32,47 @@ function createInput(threadId: string): RunAgentInput {
   }
 }
 
+function protocolEvent(
+  seq: number,
+  data: unknown,
+  method: ProtocolEvent['method'] = 'messages',
+): ProtocolEvent {
+  return {
+    type: 'event',
+    seq,
+    method,
+    params: { namespace: [], timestamp: seq, node: 'model', data },
+  }
+}
+
 describe('AG-UI route', () => {
   it('authenticates, validates ownership, and streams AG-UI events', async () => {
     const received: string[] = []
     const app = createApp({
       agUiRunner: async function* (input) {
         received.push(input.messages[0]?.content ?? '')
-        yield 'hel'
-        yield 'lo'
+        yield protocolEvent(1, { event: 'message-start', role: 'ai', id: 'answer-1' })
+        yield protocolEvent(2, {
+          event: 'content-block-start',
+          index: 0,
+          content: { type: 'text', text: '' },
+        })
+        yield protocolEvent(3, {
+          event: 'content-block-delta',
+          index: 0,
+          delta: { type: 'text-delta', text: 'hel' },
+        })
+        yield protocolEvent(4, {
+          event: 'content-block-delta',
+          index: 0,
+          delta: { type: 'text-delta', text: 'lo' },
+        })
+        yield protocolEvent(5, {
+          event: 'content-block-finish',
+          index: 0,
+          content: { type: 'text', text: 'hello' },
+        })
+        yield protocolEvent(6, { event: 'message-finish' })
       },
     })
 
